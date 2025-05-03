@@ -183,3 +183,88 @@ uint8_t cpu6502::ZPY()
     addr_abs &= 0x00FF;
     return 0;
 }
+
+uint8_t cpu6502::fetch()
+{
+    if(!(lookupTable[opcode].addressingMode == &cpu6502::IMP))
+    {
+        fetchedData = read(addr_abs);
+    }
+    return fetchedData;
+}
+
+
+#pragma region Opcodes
+// opcodes
+
+uint8_t cpu6502::ADC()
+{
+    fetch();
+    uint16_t temp = (uint16_t)A + (uint16_t)fetchedData + (uint16_t)getFlag(C);
+    setFlag(C, temp > 255);
+    setFlag(Z, (temp & 0x00FF) == 0);
+    setFlag(V, (~((uint16_t)A ^ (uint16_t)fetchedData) & ((uint16_t)A ^ (uint16_t)temp)) & 0x0080);
+    setFlag(N, temp & 0x80);
+    A = temp & 0x00FF;
+    return 1;
+}
+
+uint8_t cpu6502::AND()
+{
+    fetch();
+    A = A & fetchedData;
+    setFlag(Z, A == 0x00);
+    setFlag(N, A & 0x80);
+    return 1;
+}
+
+uint8_t cpu6502::ASL()
+{
+    fetch();
+    uint16_t temp = (uint16_t)fetchedData << 1;
+    setFlag(C, (temp & 0xFF00) > 0);
+    setFlag(Z, (temp & 0x00FF) == 0x00);
+    setFlag(N, temp & 0x80);
+
+    if(lookupTable[opcode].addressingMode == &cpu6502::IMP)
+    {
+        A = temp & 0x00FF;
+    }
+    else
+    {
+        write(addr_abs, temp & 0x00FF);
+    }
+    return 0;
+}
+
+uint8_t cpu6502::BCC()
+{
+    if(getFlag(C) == 0)
+    {
+        cycles++;
+        addr_abs = PC + addr_rel;
+        if((addr_abs & 0xFF00) != (PC & 0xFF00))
+        {
+            cycles++;
+        }
+        PC = addr_abs;
+    }
+    return 0;
+}
+
+uint8_t cpu6502::BCS()
+{
+    if(getFlag(C) == 1)
+    {
+        cycles++;
+        addr_abs = PC + addr_rel;
+        if((addr_abs & 0xFF00) != (PC & 0xFF00))
+        {
+            cycles++;
+        }
+        PC = addr_abs;
+    }
+    return 0;
+}
+
+#pragma endregion
