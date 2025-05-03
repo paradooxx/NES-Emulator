@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "header/bus.h"
 
@@ -29,12 +31,19 @@ public:
         N = (1 << 7), // negative result 
     };
 
-    uint8_t accumulator = 0x00;
+    uint8_t A = 0x00;
     uint8_t X = 0x00;
     uint8_t Y = 0x00;
-    uint8_t stackPtr = 0x00;
+    uint8_t SP = 0x00;
     uint8_t status = 0x00;
-    uint16_t pc = 0x0000;
+    uint16_t PC = 0x0000;
+
+    void clock();
+    void reset();
+    void interrupt_request();
+    void nm_interrupt(); // non maskable interrupt signal
+
+    uint8_t fetch();
 
     // addressing modes
     uint8_t ABS(); // absoulute
@@ -43,10 +52,10 @@ public:
     uint8_t IMM(); // immediate
     uint8_t IMP(); // implied
     uint8_t IND(); // indirect
-    uint8_t INX(); // indirect x
-    uint8_t INY(); // indirect y
+    uint8_t IDX(); // indirect x
+    uint8_t IDY(); // indirect y
     uint8_t REL(); // relative
-    uint8_t ZPO(); // zero page
+    uint8_t ZP0(); // zero page
     uint8_t ZPX(); // zero page x
     uint8_t ZPY(); // zero page y
 
@@ -108,7 +117,7 @@ public:
     uint8_t TXS(); // Transfer X to stack pointer
     uint8_t TYA(); // Transfer Y to accumulator
     uint8_t XXX(); // Illegal/undefined opcode (used for unimplemented)
-
+    
 
 private:
     Bus *bus = nullptr;
@@ -117,4 +126,20 @@ private:
 
     uint8_t getFlag(cpuFlags flag);
     void setFlag(cpuFlags flag, bool status);
+
+    uint8_t fetchedData = 0x00;
+    uint16_t addr_abs = 0x0000;
+    uint16_t addr_rel = 0x0000;
+    uint8_t opcode = 0x00;
+    uint8_t cycles = 0x00;
+
+    struct Instruction
+    {
+        std::string name;
+        uint8_t(cpu6502::*operateMode)(void) = nullptr;
+        uint8_t(cpu6502::*addressingMode)(void) = nullptr;
+        uint8_t cycles = 0;
+    };
+
+    std::vector<Instruction> lookupTable;
 };
