@@ -40,8 +40,8 @@ public:
 
     void clock();
     void reset();
-    void interrupt_request();
-    void nm_interrupt(); // non maskable interrupt signal
+    void irq(); // interrupt request
+    void nmi(); // non maskable interrupt signal
 
     uint8_t fetch();
 

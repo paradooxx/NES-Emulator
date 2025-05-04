@@ -41,12 +41,29 @@ void cpu6502::write(uint16_t address, uint8_t data)
     bus->write(address, data);
 }
 
+uint8_t cpu6502::getFlag(cpuFlags flag)
+{
+    return((status & flag) > 0) ? 1 : 0;
+}
+
+void cpu6502::setFlag(cpuFlags flag, bool status)
+{
+    if(status)
+    {
+        status |= flag;
+    }
+    else
+    {
+        status &= ~flag;
+    }
+}
+
 void cpu6502::clock()
 {
     if(cycles == 0)
     {
-        opcode = read(PC);
-        PC++;
+        opcode = read(PC++);
+        setFlag(U, true);
 
         // getting cycles and calling functions from lookup table
         cycles = lookupTable[opcode].cycles;
@@ -54,8 +71,70 @@ void cpu6502::clock()
         uint8_t op_additional_cycle = (this->*lookupTable[opcode].operateMode)();
 
         cycles = addr_additional_cycle & op_additional_cycle;
+
+        setFlag(U, true);
     }
     cycles--;
+}
+
+void cpu6502::reset()
+{
+    addr_abs = 0xfffc;
+    uint16_t low = read(addr_abs + 0);
+    uint16_t high = read(addr_abs + 1);
+
+    PC = (high << 8) | low;
+
+    A = 0;
+    X = 0;
+    Y = 0;
+    SP = 0xfd;
+    status = 0x00 | U;
+
+    addr_abs = 0x0000;
+    addr_rel = 0x0000;
+    fetchedData = 0x00;
+
+    cycles = 8;
+}
+
+void cpu6502::irq()
+{
+    if(getFlag(I) == 0)
+    {
+        write(STACK(SP--), (PC >> 8) & 0x00ff);
+        write(STACK(SP--), PC & 0x00ff);
+
+        setFlag(B, 0);
+        setFlag(U, 1);
+        setFlag(I, 1);
+        write(STACK(SP--), status);
+
+        addr_abs = 0xfffe;
+        uint16_t low = read(addr_abs + 0);
+        uint16_t high = read(addr_abs + 1);
+        PC = (high << 8) | low;
+
+        cycles = 7;
+    }
+}
+
+void cpu6502::nmi()
+{
+    write(STACK(SP--), (PC >> 8) & 0x00ff);
+    write(STACK(SP--), PC & 0x00ff);
+
+    setFlag(B, 0);
+    setFlag(U, 1);
+    setFlag(I, 1);
+    write(STACK(SP--), status);
+
+    addr_abs = 0xfffa;
+    uint16_t low = read(addr_abs + 0);
+    uint16_t high = read(addr_abs + 1);
+    PC = (high << 8) | low;
+
+    cycles = 8;
 }
 
 // addressing modes implemention
