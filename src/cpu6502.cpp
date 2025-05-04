@@ -1,5 +1,7 @@
 #include "header/cpu6502.h"
 
+#define STACK(SP) 0x0100 + SP
+
 cpu6502::cpu6502()
 {
     using a = cpu6502;
@@ -75,7 +77,7 @@ uint8_t cpu6502::ABX()
     addr_abs += X;
 
     // if the address is in a new page we may require another clock cycle
-    if((addr_abs & 0xFF00) != (high << 8))
+    if((addr_abs & 0xff00) != (high << 8))
     {
         return 1;
     }
@@ -90,7 +92,7 @@ uint8_t cpu6502::ABY()
     addr_abs = (high << 8) | low;
     addr_abs += Y;
 
-    if((addr_abs & 0xFF00) != (high << 8))
+    if((addr_abs & 0xff00) != (high << 8))
     {
         return 1;
     }
@@ -116,9 +118,9 @@ uint8_t cpu6502::IND()
 
     uint16_t ptr_addr = (ptr_high << 8) | ptr_low;
 
-    if(ptr_low == 0x00FF)
+    if(ptr_low == 0x00ff)
     {
-        addr_abs = read(ptr_addr & 0xFF00) | read(ptr_addr + 0);
+        addr_abs = read(ptr_addr & 0xff00) | read(ptr_addr + 0);
     }
     else
     {
@@ -130,8 +132,8 @@ uint8_t cpu6502::IND()
 uint8_t cpu6502::IDX()
 {
     uint16_t t = read(PC++);
-    uint16_t low = read((uint16_t)(t + (uint16_t)X) & 0x00FF);
-    uint16_t high = read((uint16_t)(t + (uint16_t)X + 1) & 0x00FF);
+    uint16_t low = read((uint16_t)(t + (uint16_t)X) & 0x00ff);
+    uint16_t high = read((uint16_t)(t + (uint16_t)X + 1) & 0x00ff);
     addr_abs = (high << 8) | low;
     return 0;
 }
@@ -139,13 +141,13 @@ uint8_t cpu6502::IDX()
 uint8_t cpu6502::IDY()
 {
     uint16_t t = read(PC++);
-    uint16_t low = read(t & 0x00FF);
-    uint16_t high = read((t  + 1) & 0x00FF);
+    uint16_t low = read(t & 0x00ff);
+    uint16_t high = read((t  + 1) & 0x00ff);
 
     addr_abs = (high << 8) | low;
     addr_abs += Y;
 
-    if((addr_abs & 0xFF00) != (high << 8))
+    if((addr_abs & 0xff00) != (high << 8))
     {
         return 1;
     }
@@ -158,7 +160,7 @@ uint8_t cpu6502::REL()
 
     if(addr_rel & 0x80)
     {
-        addr_rel != 0xFF00;
+        addr_rel != 0xff00;
     }
     return 0;
 }
@@ -166,21 +168,21 @@ uint8_t cpu6502::REL()
 uint8_t cpu6502::ZP0()
 {
     addr_abs = read(PC++);
-    addr_abs &= 0x00FF;
+    addr_abs &= 0x00ff;
     return 0;
 }
 
 uint8_t cpu6502::ZPX()
 {
     addr_abs = read(PC++) + X;
-    addr_abs &= 0x00FF;
+    addr_abs &= 0x00ff;
     return 0;
 }
 
 uint8_t cpu6502::ZPY()
 {
     addr_abs = read(PC++) + Y;
-    addr_abs &= 0x00FF;
+    addr_abs &= 0x00ff;
     return 0;
 }
 
@@ -200,12 +202,12 @@ uint8_t cpu6502::fetch()
 uint8_t cpu6502::ADC()
 {
     fetch();
-    uint16_t temp = (uint16_t)A + (uint16_t)fetchedData + (uint16_t)getFlag(C);
-    setFlag(C, temp > 255);
-    setFlag(Z, (temp & 0x00FF) == 0);
+    temp = (uint16_t)A + (uint16_t)fetchedData + (uint16_t)getFlag(C);
+    setFlag(C, temp & 255);
+    setFlag(Z, (temp & 0x00ff) == 0);
     setFlag(V, (~((uint16_t)A ^ (uint16_t)fetchedData) & ((uint16_t)A ^ (uint16_t)temp)) & 0x0080);
     setFlag(N, temp & 0x80);
-    A = temp & 0x00FF;
+    A = temp & 0x00ff;
     return 1;
 }
 
@@ -221,18 +223,18 @@ uint8_t cpu6502::AND()
 uint8_t cpu6502::ASL()
 {
     fetch();
-    uint16_t temp = (uint16_t)fetchedData << 1;
-    setFlag(C, (temp & 0xFF00) > 0);
-    setFlag(Z, (temp & 0x00FF) == 0x00);
+    temp = (uint16_t)fetchedData << 1;
+    setFlag(C, (temp & 0xff00) > 0);
+    setFlag(Z, (temp & 0x00ff) == 0x00);
     setFlag(N, temp & 0x80);
 
     if(lookupTable[opcode].addressingMode == &cpu6502::IMP)
     {
-        A = temp & 0x00FF;
+        A = temp & 0x00ff;
     }
     else
     {
-        write(addr_abs, temp & 0x00FF);
+        write(addr_abs, temp & 0x00ff);
     }
     return 0;
 }
@@ -243,7 +245,7 @@ uint8_t cpu6502::BCC()
     {
         cycles++;
         addr_abs = PC + addr_rel;
-        if((addr_abs & 0xFF00) != (PC & 0xFF00))
+        if((addr_abs & 0xff00) != (PC & 0xff00))
         {
             cycles++;
         }
@@ -258,12 +260,503 @@ uint8_t cpu6502::BCS()
     {
         cycles++;
         addr_abs = PC + addr_rel;
-        if((addr_abs & 0xFF00) != (PC & 0xFF00))
+        if((addr_abs & 0xff00) != (PC & 0xff00))
         {
             cycles++;
         }
         PC = addr_abs;
     }
+    return 0;
+}
+
+uint8_t cpu6502::BEQ()
+{
+    if(getFlag(Z) == 1)
+    {
+        cycles++;
+        addr_abs = PC + addr_rel;
+        if((addr_abs & 0xff00) != (PC & 0xff00))
+        {
+            cycles++;
+        }
+        PC = addr_abs;
+    }
+    return 0;
+}
+
+uint8_t cpu6502::BIT()
+{
+    fetch();
+    temp = A & fetchedData;
+    setFlag(Z, (temp & 0x0000) == 0);
+    setFlag(V, (fetchedData & N));
+    setFlag(N, (fetchedData & N));
+    return 0;
+}
+
+uint8_t cpu6502::BMI()
+{
+    if(getFlag(N) == 1)
+    {
+        cycles++;
+        addr_abs = PC + addr_rel;
+        if((addr_abs & 0xff00) != (PC & 0xff00))
+        {
+            cycles++;
+        }
+        PC = addr_abs;
+    }
+    return 0;
+}
+
+uint8_t cpu6502::BNE()
+{
+    if(getFlag(Z) == 0)
+    {
+        cycles++;
+        addr_abs = PC + addr_rel;
+        if((addr_abs & 0xff00) != (PC & 0xff00))
+        {
+            cycles++;
+        }
+        PC = addr_abs;
+    }
+    return 0;
+}
+
+uint8_t cpu6502::BPL()
+{
+    if(getFlag(N) == 0)
+    {
+        cycles++;
+        addr_abs = PC + addr_rel;
+        if((addr_abs & 0xff00) != (PC & 0xff00))
+        {
+            cycles++;
+        }
+        PC = addr_abs;
+    }
+    return 0;
+}
+
+uint8_t cpu6502::BRK()
+{
+    PC++;
+    setFlag(I, 1);
+    write(STACK(SP--), (PC >> 8) & 0x00ff);
+    write(STACK(SP--), PC & 0x00ff);
+
+    setFlag(B, 1);
+    write(STACK(SP--), status);
+    setFlag(B, 0);
+
+    PC = (uint16_t)read(0xfffe) | (uint16_t)read(0xffff << 8);
+    return 0;
+}
+
+uint8_t cpu6502::BVC()
+{
+    if(getFlag(V) == 0)
+    {
+        cycles++;
+        addr_abs = PC + addr_rel;
+        if((addr_abs & 0xff00) != (PC & 0xff00))
+        {
+            cycles++;
+        }
+        PC = addr_abs;
+    }
+    return 0;
+}
+
+uint8_t cpu6502::BVS()
+{
+    if(getFlag(V) == 1)
+    {
+        cycles++;
+        addr_abs = PC + addr_rel;
+        if((addr_abs & 0xff00) != (PC & 0xff00))
+        {
+            cycles++;
+        }
+        PC = addr_abs;
+    }
+    return 0;
+}
+
+uint8_t cpu6502::CLC()
+{
+    setFlag(C, false);
+    return 0;
+}
+
+uint8_t cpu6502::CLD()
+{
+    setFlag(D, false);
+    return 0;
+}
+
+uint8_t cpu6502::CLI()
+{
+    setFlag(I, false);
+    return 0;
+}
+
+uint8_t cpu6502::CLV()
+{
+    setFlag(V, false);
+    return 0;
+}
+
+uint8_t cpu6502::CMP()
+{
+    fetch();
+    temp = (uint16_t)A - (uint16_t)fetchedData;
+    setFlag(C, A >= fetchedData);
+    setFlag(Z, (temp & 0x00ff) == 0x0000);
+    setFlag(N, temp & 0x0080);
+    return 1;
+}
+
+uint8_t cpu6502::CPX()
+{
+    fetch();
+    temp = (uint16_t)X - (uint16_t)fetchedData;
+    setFlag(C, X >= fetchedData);
+    setFlag(Z, (temp & 0x00ff) == 0x0000);
+    setFlag(N, temp & 0x0080);
+    return 1;
+}
+
+uint8_t cpu6502::CPY()
+{
+    fetch();
+    temp = (uint16_t)Y - (uint16_t)fetchedData;
+    setFlag(C, Y >= fetchedData);
+    setFlag(Z, (temp & 0x00ff) == 0x0000);
+    setFlag(N, temp & 0x0080);
+    return 1;
+}
+
+uint8_t cpu6502::DEC()
+{
+    fetch();
+    temp = fetchedData - 1;
+    write(addr_abs, temp & 0x00ff);
+    setFlag(Z, (temp & 0x00ff) == 0x0000);
+    setFlag(N, temp & 0x0080);
+    return 0;
+}
+
+uint8_t cpu6502::DEX()
+{
+    X--;
+    setFlag(Z, X = 0x00);
+    setFlag(N, X & 0x80);
+    return 0;
+}
+
+uint8_t cpu6502::DEY()
+{
+    Y--;
+    setFlag(Z, Y = 0x00);
+    setFlag(N, Y & 0x80);
+    return 0;
+}
+
+uint8_t cpu6502::EOR()
+{
+    fetch();
+    A = A ^ fetchedData;
+    setFlag(Z, A = 0x00);
+    setFlag(N, A & 0x80);
+    return 0;
+}
+
+uint8_t cpu6502::INC()
+{
+	fetch();
+	temp = fetchedData + 1;
+	write(addr_abs, temp & 0x00FF);
+	setFlag(Z, (temp & 0x00FF) == 0x0000);
+	setFlag(N, temp & 0x0080);
+	return 0;
+}
+
+uint8_t cpu6502::INX()
+{
+	X++;
+	setFlag(Z, X == 0x00);
+	setFlag(N, X & 0x80);
+	return 0;
+}
+
+uint8_t cpu6502::INY()
+{
+	Y++;
+	setFlag(Z, Y == 0x00);
+	setFlag(N, Y & 0x80);
+	return 0;
+}
+
+uint8_t cpu6502::JMP()
+{
+	PC = addr_abs;
+	return 0;
+}
+
+uint8_t cpu6502::JSR()
+{
+	PC--;
+	write(STACK(PC--), (PC >> 8) & 0x00FF);
+	write(STACK(PC--), PC & 0x00FF);
+
+	PC = addr_abs;
+	return 0;
+}
+
+uint8_t cpu6502::LDA()
+{
+    fetch();
+    A = fetchedData;
+    setFlag(Z, A == 0x00);
+	setFlag(N, A & 0x80);
+    return 1;
+}
+
+uint8_t cpu6502::LDX()
+{
+    fetch();
+    X = fetchedData;
+    setFlag(Z, X == 0x00);
+	setFlag(N, X & 0x80);
+    return 1;
+}
+
+uint8_t cpu6502::LDY()
+{
+    fetch();
+    Y = fetchedData;
+    setFlag(Z, Y == 0x00);
+	setFlag(N, Y & 0x80);
+    return 1;
+}
+
+uint8_t cpu6502::LSR()
+{
+    fetch();
+    setFlag(C, fetchedData & 0x0001);
+    temp = fetchedData >> 1;
+    setFlag(Z, (temp & 0x00ff) == 0x0000);
+    setFlag(N, temp & 0x0080);
+    if(lookupTable[opcode].addressingMode == &cpu6502::IMP)
+    {
+        A = temp & 0x00ff;
+    }
+    else
+    {
+        write(addr_abs, temp & 0x00ff);
+    }
+    return 0;
+}
+
+uint8_t cpu6502::NOP()
+{
+    switch (opcode) 
+    {
+        case 0x1C:
+        case 0x3C:
+        case 0x5C:
+        case 0x7C:
+        case 0xDC:
+        case 0xFC:
+            return 1;
+            break;
+    }
+    return 0;
+}
+
+uint8_t cpu6502::ORA()
+{
+    fetch();
+    A = A | fetchedData;
+    setFlag(Z, A == 0x00);
+    setFlag(N, A & 0x80);
+    return 0;
+}
+
+uint8_t cpu6502::PHA()
+{
+    write(STACK(SP--), A);
+    return 0;
+}
+
+uint8_t cpu6502::PHP()
+{
+    write(STACK(SP--), status | B | U);
+    setFlag(B, 0);
+    setFlag(U, 0);
+    return 0;
+}
+
+uint8_t cpu6502::PLA()
+{
+    A = read(STACK(++SP));
+    setFlag(Z, A = 0x00);
+    setFlag(N, A & 0x80);
+    return 0;
+}
+
+uint8_t cpu6502::PLP()
+{
+    status = read(STACK(++SP));
+    setFlag(U, 1);
+    return 0;
+}
+
+uint8_t cpu6502::ROL()
+{
+    fetch();
+    temp = (uint16_t)(fetchedData << 1) | getFlag(C);
+    setFlag(C, temp & 0xff00);
+	setFlag(Z, (temp & 0x00ff) == 0x0000);
+	setFlag(N, temp & 0x0080);
+	if (lookupTable[opcode].addressingMode == &cpu6502::IMP)
+		A = temp & 0x00ff;
+	else
+		write(addr_abs, temp & 0x00ff);
+	return 0;
+}
+
+uint8_t cpu6502::ROL()
+{
+    fetch();
+    temp = (uint16_t)(fetchedData >> 1) | fetchedData >> 1;
+    setFlag(C, fetchedData & 0x01);
+	setFlag(Z, (temp & 0x00ff) == 0x0000);
+	setFlag(N, temp & 0x0080);
+	if (lookupTable[opcode].addressingMode == &cpu6502::IMP)
+		A = temp & 0x00ff;
+	else
+		write(addr_abs, temp & 0x00ff);
+	return 0;
+}
+
+uint8_t cpu6502::RTI()
+{
+    status = read(STACK(++SP));
+    setFlag(B, ~getFlag(B));
+    setFlag(U, ~getFlag(U));
+    PC = (uint16_t)read(STACK(++SP));
+    PC |= (uint16_t)read(STACK(++SP)) << 8;
+    return 0;
+}
+
+uint8_t cpu6502::RTS()
+{
+    PC = (uint16_t)read(STACK(++SP));
+    PC |= (uint16_t)read(STACK(++SP)) << 8;
+    SP++;
+    return 0;
+}
+
+uint8_t cpu6502::SBC()
+{
+    fetch();
+    uint16_t invertedValue = ((uint16_t)fetchedData) ^ 0x00ff;
+    temp = (uint16_t)A + invertedValue+ (uint16_t)getFlag(C);
+    setFlag(C, temp & 0x00ff);
+    setFlag(Z, (temp & 0x00ff) == 0);
+    setFlag(V, ((uint16_t)temp ^ (uint16_t)fetchedData) & ((uint16_t)A ^ temp) & 0x0080);
+    setFlag(N, temp & 0x0080);
+    A = temp & 0x00ff;
+    return 1;
+}
+
+uint8_t cpu6502::SEC()
+{
+    setFlag(C, 1);
+    return 0;
+}
+
+uint8_t cpu6502::SED()
+{
+    setFlag(D, 1);
+    return 0;
+}
+
+uint8_t cpu6502::SEI()
+{
+    setFlag(I, 1);
+    return 0;
+}
+
+uint8_t cpu6502::STA()
+{
+    write(addr_abs, A);
+    return 0;
+}
+
+uint8_t cpu6502::STX()
+{
+    write(addr_abs, X);
+    return 0;
+}
+
+uint8_t cpu6502::STY()
+{
+    write(addr_abs, Y);
+    return 0;
+}
+
+uint8_t cpu6502::TAX()
+{
+    X = A;
+    setFlag(Z, X == 0x00);
+    setFlag(N, X & 0x80);
+    return 0;
+}
+
+uint8_t cpu6502::TAY()
+{
+    Y = A;
+    setFlag(Z, Y == 0x00);
+    setFlag(N, Y & 0x80);
+    return 0;
+}
+
+uint8_t cpu6502::TSX()
+{
+    X = SP;
+    setFlag(Z, X == 0x00);
+    setFlag(N, X & 0x80);
+    return 0;
+}
+
+uint8_t cpu6502::TXA()
+{
+    A = X;
+    setFlag(Z, A == 0x00);
+    setFlag(N, A & 0x80);
+    return 0;
+}
+
+uint8_t cpu6502::TXS()
+{
+    SP = X;
+    return 0;
+}
+
+uint8_t cpu6502::TYA()
+{
+    A = Y;
+    setFlag(Z, A == 0x00);
+    setFlag(N, A & 0x80);
+    return 0;
+}
+
+uint8_t cpu6502::XXX()
+{
     return 0;
 }
 

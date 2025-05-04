@@ -128,6 +128,7 @@ private:
     void setFlag(cpuFlags flag, bool status);
 
     uint8_t fetchedData = 0x00;
+    uint16_t temp = 0x0000;
     uint16_t addr_abs = 0x0000;
     uint16_t addr_rel = 0x0000;
     uint8_t opcode = 0x00;
