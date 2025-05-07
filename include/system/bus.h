@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <array>
 
-#include "cpu6502.h"
+#include <system/cpu6502.h>
 
 class Bus
 {

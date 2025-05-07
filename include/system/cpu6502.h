@@ -4,8 +4,6 @@
 #include <string>
 #include <vector>
 
-#include "header/bus.h"
-
 class Bus;
 
 class cpu6502

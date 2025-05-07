@@ -1,4 +1,5 @@
-#include "header/cpu6502.h"
+#include <system/cpu6502.h>
+#include <system/bus.h>
 
 #define STACK(SP) 0x0100 + SP
 
@@ -429,7 +430,7 @@ uint8_t cpu6502::BRK()
     write(STACK(SP--), status);
     setFlag(B, 0);
 
-    PC = (uint16_t)read(0xfffe) | (uint16_t)read(0xffff << 8);
+    PC = (uint16_t)read(0xfffe) | ((uint16_t)read(0xffff) << 8);
     return 0;
 }
 
@@ -707,7 +708,7 @@ uint8_t cpu6502::ROL()
 	return 0;
 }
 
-uint8_t cpu6502::ROL()
+uint8_t cpu6502::ROR()
 {
     fetch();
     temp = (uint16_t)(fetchedData >> 1) | fetchedData >> 1;

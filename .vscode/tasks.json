@@ -6,9 +6,13 @@
             "type": "shell",
             "command": "g++",
             "args": [
-                "-I",
-                "${workspaceFolder}/include",
-                "${workspaceFolder}/src/*.cpp",
+                "-I", "${workspaceFolder}/src",
+                "-I", "${workspaceFolder}/include",
+                "${workspaceFolder}/src/*.cpp", 
+                "-L", "${workspaceFolder}/lib", 
+                "-lmingw32",
+                "-lSDL2",
+                "-lSDL2_ttf",
                 "-o",
                 "${workspaceFolder}/app.exe",
                 "-std=c++17"

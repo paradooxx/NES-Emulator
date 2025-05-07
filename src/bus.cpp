@@ -1,4 +1,4 @@
-#include "header/bus.h"
+#include <system/bus.h>
 
 Bus::Bus()
 {
@@ -23,7 +23,7 @@ void Bus::write(uint16_t address, uint8_t data)
     }
 }
 
-uint8_t Bus::read(uint16_t address, bool readOnly = false)
+uint8_t Bus::read(uint16_t address, bool readOnly)
 {
     if(address >= 0x0000 && address <= 0xFFFF)
     {
