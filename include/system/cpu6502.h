@@ -126,7 +126,7 @@ private:
     void write(uint16_t address, uint8_t data);
 
     uint8_t getFlag(cpuFlags flag);
-    void setFlag(cpuFlags flag, bool status);
+    void setFlag(cpuFlags flag, bool v);
 
     uint8_t fetchedData = 0x00;
     uint16_t temp = 0x0000;

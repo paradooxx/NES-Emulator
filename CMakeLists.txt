@@ -7,11 +7,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Source files
 set(SOURCES
     src/bus.cpp
+    src/cartridge.cpp
     src/color.cpp
     src/cpu6502.cpp
     src/draw.cpp
     src/main.cpp
     src/nesdisplay.cpp
+    src/ppu2C02.cpp
     src/window.cpp
 )
 
@@ -22,7 +24,9 @@ set(HEADERS
     include/graphics/nesdisplay.h
     include/graphics/window.h
     include/system/bus.h
+    include/system/cartridge.h
     include/system/cpu6502.h
+    include/system/ppu2C02.h
 )
 
 add_executable(NESemulator ${SOURCES} ${HEADERS})
@@ -71,6 +75,9 @@ else()
         ${LIB_DIR}/libfreetype-6.dll
         ${LIB_DIR}/zlib1.dll
     )
+
+    # Statically link libgcc and libstdc++ so the exe runs anywhere without missing runtime DLLs
+    target_link_options(NESemulator PRIVATE -static-libgcc -static-libstdc++)
 endif()
 
 # Copy runtime DLLs to output directory so running from CLion works out of the box

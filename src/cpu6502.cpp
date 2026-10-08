@@ -47,9 +47,9 @@ uint8_t cpu6502::getFlag(cpuFlags flag)
     return((status & flag) > 0) ? 1 : 0;
 }
 
-void cpu6502::setFlag(cpuFlags flag, bool status)
+void cpu6502::setFlag(cpuFlags flag, bool v)
 {
-    if(status)
+    if(v)
     {
         status |= flag;
     }
@@ -71,7 +71,8 @@ void cpu6502::clock()
         uint8_t addr_additional_cycle = (this->*lookupTable[opcode].addressingMode)();
         uint8_t op_additional_cycle = (this->*lookupTable[opcode].operateMode)();
 
-        cycles = addr_additional_cycle & op_additional_cycle;
+        // Add extra cycles if addressing mode and instruction both require it
+        cycles += (addr_additional_cycle & op_additional_cycle);
 
         setFlag(U, true);
     }
@@ -240,7 +241,7 @@ uint8_t cpu6502::REL()
 
     if(addr_rel & 0x80)
     {
-        addr_rel != 0xff00;
+        addr_rel |= 0xff00;
     }
     return 0;
 }
