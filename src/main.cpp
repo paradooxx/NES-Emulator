@@ -26,9 +26,10 @@ int main(int argc, char** argv)
         window.window_clear(50, 50, 150, 255);
 
         for(int i = 0 ; i < 200  ; i++)
+        {
             draw.drawPixel(10, i, Color::RED);
-
-        draw.drawText("Hello SDL", 100, 100, Color::WHITE);
+        }
+        draw.drawText("Hello SDL", 100, 100, Color::BLACK);
 
         window.window_display();
     }

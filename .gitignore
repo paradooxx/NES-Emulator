@@ -1,2 +1,9 @@
 *.exe
 *.dll
+
+# Build output
+build/
+cmake-build-*/
+
+# CLion
+.idea/

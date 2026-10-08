@@ -20,6 +20,11 @@ bool Draw::loadFont(const std::string& path, int size)
     font = TTF_OpenFont(path.c_str(), size);
     if (!font)
     {
+        // Try one level up if working directory is inside a build folder
+        font = TTF_OpenFont(("../" + path).c_str(), size);
+    }
+    if (!font)
+    {
         std::cerr << "Failed to load font: " << TTF_GetError() << std::endl;
         return false;
     }

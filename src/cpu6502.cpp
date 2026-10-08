@@ -841,3 +841,104 @@ uint8_t cpu6502::XXX()
 }
 
 #pragma endregion
+
+std::map<uint16_t, std::string> cpu6502::disassemble(uint16_t start, uint16_t stop)
+{
+    uint32_t addr = start;
+    uint8_t value = 0x00 , low = 0x00, high = 0x00;
+    std::map<uint16_t, std::string> mapLines;
+    uint16_t line_addr = 0;
+
+    auto hex = [](uint32_t n, uint8_t d)
+    {
+        std::string s(d, '0');
+        for(int i = d - 1 ; i >= 0 ; i--, n >>= 4)
+        {
+            s[i] = "0123456789ABCDEF"[n & 0xf];
+        }
+        return s;
+    };
+
+    while(addr <= (uint32_t)stop)
+    {
+        line_addr = addr;
+        std::string sInst = "$" + hex(addr, 4) + ": ";
+        
+        uint8_t opcode = bus->read(addr, true); 
+        addr++;
+        sInst += lookupTable[opcode].name + " ";
+
+        if(lookupTable[opcode].addressingMode == &cpu6502::IMP)
+        {
+            sInst += " {IMP}";
+        }
+        else if (lookupTable[opcode].addressingMode == &cpu6502::IMM)
+        {
+            value = bus->read(addr, true);
+            addr++;
+            sInst += "$" + hex(value, 2) + " {IMM}";
+        }
+        else if (lookupTable[opcode].addressingMode == &cpu6502::ZP0)
+		{
+			low = bus->read(addr, true); addr++;
+			high = 0x00;												
+			sInst += "$" + hex(low, 2) + " {ZP0}";
+		}
+		else if (lookupTable[opcode].addressingMode == &cpu6502::ZPX)
+		{
+			low = bus->read(addr, true); addr++;
+			high = 0x00;														
+			sInst += "$" + hex(low, 2) + ", X {ZPX}";
+		}
+		else if (lookupTable[opcode].addressingMode == &cpu6502::ZPY)
+		{
+			low = bus->read(addr, true); addr++;
+			high = 0x00;														
+			sInst += "$" + hex(low, 2) + ", Y {ZPY}";
+		}
+		else if (lookupTable[opcode].addressingMode == &cpu6502::IDX)
+		{
+			low = bus->read(addr, true); addr++;
+			high = 0x00;								
+			sInst += "($" + hex(low, 2) + ", X) {IZX}";
+		}
+		else if (lookupTable[opcode].addressingMode == &cpu6502::IDY)
+		{
+			low = bus->read(addr, true); addr++;
+			high = 0x00;								
+			sInst += "($" + hex(low, 2) + "), Y {IZY}";
+		}
+		else if (lookupTable[opcode].addressingMode == &cpu6502::ABS)
+		{
+			low = bus->read(addr, true); addr++;
+			high = bus->read(addr, true); addr++;
+			sInst += "$" + hex((uint16_t)(high << 8) | low, 4) + " {ABS}";
+		}
+		else if (lookupTable[opcode].addressingMode == &cpu6502::ABX)
+		{
+			low = bus->read(addr, true); addr++;
+			high = bus->read(addr, true); addr++;
+			sInst += "$" + hex((uint16_t)(high << 8) | low, 4) + ", X {ABX}";
+		}
+		else if (lookupTable[opcode].addressingMode == &cpu6502::ABY)
+		{
+			low = bus->read(addr, true); addr++;
+			high = bus->read(addr, true); addr++;
+			sInst += "$" + hex((uint16_t)(high << 8) | low, 4) + ", Y {ABY}";
+		}
+		else if (lookupTable[opcode].addressingMode == &cpu6502::IND)
+		{
+			low = bus->read(addr, true); addr++;
+			high = bus->read(addr, true); addr++;
+			sInst += "($" + hex((uint16_t)(high << 8) | low, 4) + ") {IND}";
+		}
+		else if (lookupTable[opcode].addressingMode == &cpu6502::REL)
+		{
+			value = bus->read(addr, true); addr++;
+			sInst += "$" + hex(value, 2) + " [$" + hex(addr + value, 4) + "] {REL}";
+		}
+		mapLines[line_addr] = sInst;
+	}
+
+	return mapLines;
+}

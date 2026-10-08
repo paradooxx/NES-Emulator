@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <map>
 
 class Bus;
 
@@ -16,6 +17,8 @@ public:
     {
         bus = b;
     }
+
+    std::map<uint16_t, std::string> disassemble(uint16_t start, uint16_t stop);
 
     enum cpuFlags
     {
