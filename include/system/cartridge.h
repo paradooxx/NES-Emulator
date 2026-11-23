@@ -38,4 +38,7 @@ private:
 
     std::vector<uint8_t> vPRGMemory;
     std::vector<uint8_t> vCHRMemory;
+
+    // Mapper 2 (UNROM) bank selector
+    uint8_t nPRGBankSelectLo = 0;
 };

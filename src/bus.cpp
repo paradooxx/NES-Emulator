@@ -55,6 +55,12 @@ void Bus::write(uint16_t address, uint8_t data)
         dma_addr = 0x00;
         dma_transfer = true;
     }
+    else if (address == 0x4016)
+    {
+        // Controller strobe (snapshot current inputs into shift registers)
+        controller_state[0] = controller[0];
+        controller_state[1] = controller[1];
+    }
 }
 
 uint8_t Bus::read(uint16_t address, bool readOnly)
@@ -75,6 +81,26 @@ uint8_t Bus::read(uint16_t address, bool readOnly)
     {
         // PPU registers mirrored
         return ppu.cpuRead(address & 0x0007, readOnly);
+    }
+    else if (address == 0x4016)
+    {
+        // Read Player 1 controller bit by bit
+        data = (controller_state[0] & 0x80) > 0 ? 1 : 0;
+        if (!readOnly)
+        {
+            controller_state[0] <<= 1;
+        }
+        return data;
+    }
+    else if (address == 0x4017)
+    {
+        // Read Player 2 controller bit by bit
+        data = (controller_state[1] & 0x80) > 0 ? 1 : 0;
+        if (!readOnly)
+        {
+            controller_state[1] <<= 1;
+        }
+        return data;
     }
 
     return 0x00;
@@ -117,15 +143,17 @@ void Bus::clock()
         }
         else
         {
-            cpu.clock();
+            // Service pending NMI on instruction boundaries
+            if (ppu.nmi && cpu.complete())
+            {
+                ppu.nmi = false;
+                cpu.nmi();
+            }
+            else
+            {
+                cpu.clock();
+            }
         }
-    }
-
-    // Trigger CPU NMI on VBlank
-    if (ppu.nmi)
-    {
-        ppu.nmi = false;
-        cpu.nmi();
     }
 
     nSystemClockCounter++;

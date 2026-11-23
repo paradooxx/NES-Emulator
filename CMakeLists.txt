@@ -95,3 +95,13 @@ add_custom_command(TARGET NESemulator POST_BUILD
         $<TARGET_FILE_DIR:NESemulator>/assets
     COMMENT "Copying assets to build directory"
 )
+
+# Copy roms folder if it exists
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/roms")
+    add_custom_command(TARGET NESemulator POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/roms
+            $<TARGET_FILE_DIR:NESemulator>/roms
+        COMMENT "Copying roms to build directory"
+    )
+endif()

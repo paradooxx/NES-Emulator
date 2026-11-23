@@ -37,5 +37,9 @@ public:
     bool dma_transfer = false;
     bool dma_dummy = true;
 
+    // Controller inputs (0: Player 1, 1: Player 2)
+    uint8_t controller[2] = { 0x00, 0x00 };
+    uint8_t controller_state[2] = { 0x00, 0x00 };
+
     uint32_t nSystemClockCounter = 0;
 };

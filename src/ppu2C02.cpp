@@ -246,7 +246,7 @@ uint8_t ppu2C02::ppuRead(uint16_t addr, bool readOnly)
         if (cart && cart->mirror == Cartridge::VERTICAL)
         {
             if (addr <= 0x03FF)       data = tblName[0][addr & 0x03FF];
-            else if (addr <= 0x07FF)  data = tblName[1][addr & 0x03FF];
+            else if (addr <= 0x07FF)  data = tblName[0][addr & 0x03FF];
             else if (addr <= 0x0BFF)  data = tblName[0][addr & 0x03FF];
             else                      data = tblName[1][addr & 0x03FF];
         }
@@ -318,106 +318,155 @@ void ppu2C02::ppuWrite(uint16_t addr, uint8_t data)
 // Full frame software renderer for background and sprites
 void ppu2C02::render_frame()
 {
-    // 1. Render Background (32x30 tiles = 256x240 pixels)
-    uint16_t bg_pattern_base = control.pattern_background ? 0x1000 : 0x0000;
+    // Universal background color from palette $3F00
+    uint8_t universal_bg = ppuRead(0x3F00) & 0x3F;
+    const Color& bg_c = palScreen[universal_bg];
+    uint32_t bg_argb = (0xFF << 24) | (bg_c.getR() << 16) | (bg_c.getG() << 8) | bg_c.getB();
 
-    for (int tile_y = 0; tile_y < 30; tile_y++)
+    // Track opaque background pixels for sprite priority checks
+    std::vector<bool> bg_opaque(256 * 240, false);
+
+    // 1. Render Background
+    if (mask.render_background)
     {
-        for (int tile_x = 0; tile_x < 32; tile_x++)
+        uint16_t bg_pattern_base = control.pattern_background ? 0x1000 : 0x0000;
+
+        // Effective scroll origin from tram_addr and fine_x
+        int base_scroll_x = (tram_addr.nametable_x * 256) + (tram_addr.coarse_x * 8) + fine_x;
+        int base_scroll_y = (tram_addr.nametable_y * 240) + (tram_addr.coarse_y * 8) + tram_addr.fine_y;
+
+        for (int sy = 0; sy < 240; sy++)
         {
-            // Tile index in nametable 0
-            uint16_t nt_addr = 0x2000 + (tile_y * 32) + tile_x;
-            uint8_t tile_id = ppuRead(nt_addr);
+            int world_y = (base_scroll_y + sy) % 480;
+            int nt_y = world_y / 240;
+            int tile_px_y = world_y % 240;
+            int tile_row = tile_px_y / 8;
+            int fine_py = tile_px_y % 8;
 
-            // Attribute byte (which 4-color palette to use)
-            uint16_t attr_addr = 0x23C0 + ((tile_y / 4) * 8) + (tile_x / 4);
-            uint8_t attr_byte = ppuRead(attr_addr);
-            
-            // Shift attribute bits based on quadrant within the 4x4 tile block
-            int quad_x = (tile_x % 4) / 2;
-            int quad_y = (tile_y % 4) / 2;
-            int shift = (quad_y * 4) + (quad_x * 2);
-            uint8_t pal_idx = (attr_byte >> shift) & 0x03;
-
-            // Fetch 8x8 tile pattern bitplanes
-            uint16_t tile_pattern_addr = bg_pattern_base + (tile_id << 4);
-
-            for (int py = 0; py < 8; py++)
+            for (int sx = 0; sx < 256; sx++)
             {
-                uint8_t plane0 = ppuRead(tile_pattern_addr + py);
-                uint8_t plane1 = ppuRead(tile_pattern_addr + py + 8);
-
-                for (int px = 0; px < 8; px++)
+                if (sx < 8 && !mask.render_background_left)
                 {
-                    uint8_t bit0 = (plane0 >> (7 - px)) & 0x01;
-                    uint8_t bit1 = (plane1 >> (7 - px)) & 0x01;
-                    uint8_t pixel_val = (bit1 << 1) | bit0;
+                    sprScreen[sy * 256 + sx] = bg_argb;
+                    continue;
+                }
 
-                    // If pixel_val is 0, use universal background color ($3F00)
-                    uint8_t color_nes = (pixel_val == 0)
-                        ? (ppuRead(0x3F00) & 0x3F)
-                        : (ppuRead(0x3F00 + (pal_idx << 2) + pixel_val) & 0x3F);
+                int world_x = (base_scroll_x + sx) % 512;
+                int nt_x = world_x / 256;
+                int tile_px_x = world_x % 256;
+                int tile_col = tile_px_x / 8;
+                int fine_px = tile_px_x % 8;
 
+                uint16_t nt_base = 0x2000 + (nt_x * 0x0400) + (nt_y * 0x0800);
+                uint16_t nt_addr = nt_base + (tile_row * 32) + tile_col;
+                uint8_t tile_id = ppuRead(nt_addr);
+
+                uint16_t attr_addr = nt_base + 0x03C0 + ((tile_row / 4) * 8) + (tile_col / 4);
+                uint8_t attr_byte = ppuRead(attr_addr);
+
+                int quad_x = (tile_col % 4) / 2;
+                int quad_y = (tile_row % 4) / 2;
+                int shift = (quad_y * 4) + (quad_x * 2);
+                uint8_t pal_idx = (attr_byte >> shift) & 0x03;
+
+                uint16_t tile_pattern_addr = bg_pattern_base + (tile_id << 4);
+                uint8_t plane0 = ppuRead(tile_pattern_addr + fine_py);
+                uint8_t plane1 = ppuRead(tile_pattern_addr + fine_py + 8);
+
+                uint8_t bit0 = (plane0 >> (7 - fine_px)) & 0x01;
+                uint8_t bit1 = (plane1 >> (7 - fine_px)) & 0x01;
+                uint8_t pixel_val = (bit1 << 1) | bit0;
+
+                if (pixel_val != 0)
+                {
+                    bg_opaque[sy * 256 + sx] = true;
+                    uint8_t color_nes = ppuRead(0x3F00 + (pal_idx << 2) + pixel_val) & 0x3F;
                     const Color& c = palScreen[color_nes];
-                    uint32_t argb = (0xFF << 24) | (c.getR() << 16) | (c.getG() << 8) | c.getB();
-
-                    int screen_x = (tile_x * 8) + px;
-                    int screen_y = (tile_y * 8) + py;
-
-                    if (screen_x < 256 && screen_y < 240)
-                    {
-                        sprScreen[screen_y * 256 + screen_x] = argb;
-                    }
+                    sprScreen[sy * 256 + sx] = (0xFF << 24) | (c.getR() << 16) | (c.getG() << 8) | c.getB();
+                }
+                else
+                {
+                    sprScreen[sy * 256 + sx] = bg_argb;
                 }
             }
         }
     }
-
-    // 2. Render Sprites (64 sprites from OAM, in reverse order for priority)
-    uint16_t spr_pattern_base = control.pattern_sprite ? 0x1000 : 0x0000;
-
-    for (int i = 63; i >= 0; i--)
+    else
     {
-        uint8_t spr_y = OAM[i].y;
-        uint8_t spr_id = OAM[i].id;
-        uint8_t spr_attr = OAM[i].attribute;
-        uint8_t spr_x = OAM[i].x;
+        std::fill(sprScreen.begin(), sprScreen.end(), bg_argb);
+    }
 
-        // Skip sprites positioned off-screen
-        if (spr_y >= 239) continue;
-
-        uint8_t spr_palette = (spr_attr & 0x03) + 4; // Sprite palettes are 4..7
-        bool flip_h = (spr_attr & 0x40) != 0;
-        bool flip_v = (spr_attr & 0x80) != 0;
-
-        uint16_t spr_tile_addr = spr_pattern_base + (spr_id << 4);
-
-        for (int py = 0; py < 8; py++)
+    // 2. Render Sprites (64 sprites from OAM, drawn in reverse order for priority)
+    if (mask.render_sprites)
+    {
+        for (int i = 63; i >= 0; i--)
         {
-            int row = flip_v ? (7 - py) : py;
-            uint8_t plane0 = ppuRead(spr_tile_addr + row);
-            uint8_t plane1 = ppuRead(spr_tile_addr + row + 8);
+            uint8_t spr_y = OAM[i].y;
+            uint8_t spr_id = OAM[i].id;
+            uint8_t spr_attr = OAM[i].attribute;
+            uint8_t spr_x = OAM[i].x;
 
-            for (int px = 0; px < 8; px++)
+            if (spr_y >= 239) continue;
+
+            uint8_t spr_palette = (spr_attr & 0x03) + 4;
+            bool priority_behind = (spr_attr & 0x20) != 0;
+            bool flip_h = (spr_attr & 0x40) != 0;
+            bool flip_v = (spr_attr & 0x80) != 0;
+
+            int spr_height = control.sprite_size ? 16 : 8;
+
+            for (int py = 0; py < spr_height; py++)
             {
-                int col = flip_h ? px : (7 - px);
-                uint8_t bit0 = (plane0 >> col) & 0x01;
-                uint8_t bit1 = (plane1 >> col) & 0x01;
-                uint8_t pixel_val = (bit1 << 1) | bit0;
+                uint16_t tile_addr;
+                int row_offset;
 
-                // Color index 0 is transparent for sprites
-                if (pixel_val != 0)
+                if (control.sprite_size) // 8x16 Sprite Mode
                 {
-                    uint8_t color_nes = ppuRead(0x3F00 + (spr_palette << 2) + pixel_val) & 0x3F;
-                    const Color& c = palScreen[color_nes];
-                    uint32_t argb = (0xFF << 24) | (c.getR() << 16) | (c.getG() << 8) | c.getB();
+                    uint16_t spr_table = (spr_id & 0x01) ? 0x1000 : 0x0000;
+                    int effective_py = flip_v ? (15 - py) : py;
+                    uint8_t tile_index = (effective_py < 8) ? (spr_id & 0xFE) : ((spr_id & 0xFE) + 1);
+                    row_offset = effective_py % 8;
+                    tile_addr = spr_table + (tile_index << 4);
+                }
+                else // 8x8 Sprite Mode
+                {
+                    uint16_t spr_table = control.pattern_sprite ? 0x1000 : 0x0000;
+                    int effective_py = flip_v ? (7 - py) : py;
+                    row_offset = effective_py;
+                    tile_addr = spr_table + (spr_id << 4);
+                }
 
-                    int sx = spr_x + px;
-                    int sy = spr_y + py + 1; // NES sprites are offset by +1 scanline
+                uint8_t plane0 = ppuRead(tile_addr + row_offset);
+                uint8_t plane1 = ppuRead(tile_addr + row_offset + 8);
 
-                    if (sx < 256 && sy < 240)
+                for (int px = 0; px < 8; px++)
+                {
+                    int col = flip_h ? px : (7 - px);
+                    uint8_t bit0 = (plane0 >> col) & 0x01;
+                    uint8_t bit1 = (plane1 >> col) & 0x01;
+                    uint8_t pixel_val = (bit1 << 1) | bit0;
+
+                    if (pixel_val != 0)
                     {
-                        sprScreen[sy * 256 + sx] = argb;
+                        int sx = spr_x + px;
+                        int sy = spr_y + py + 1; // Sprites are offset by +1 scanline on NES
+
+                        if (sx >= 0 && sx < 256 && sy >= 0 && sy < 240)
+                        {
+                            if (sx < 8 && !mask.render_sprites_left)
+                            {
+                                continue;
+                            }
+
+                            if (priority_behind && bg_opaque[sy * 256 + sx])
+                            {
+                                continue;
+                            }
+
+                            uint8_t color_nes = ppuRead(0x3F00 + (spr_palette << 2) + pixel_val) & 0x3F;
+                            const Color& c = palScreen[color_nes];
+                            sprScreen[sy * 256 + sx] = (0xFF << 24) | (c.getR() << 16) | (c.getG() << 8) | c.getB();
+                        }
                     }
                 }
             }
@@ -437,6 +486,17 @@ void ppu2C02::clock()
         {
             scanline = -1;
             frame_complete = true;
+        }
+    }
+
+    // Check Sprite 0 hit condition
+    if (mask.render_background && mask.render_sprites && !status.sprite_zero_hit)
+    {
+        int spr0_height = control.sprite_size ? 16 : 8;
+        if (scanline >= (OAM[0].y + 1) && scanline < (OAM[0].y + 1 + spr0_height) &&
+            cycle >= OAM[0].x && cycle < (OAM[0].x + 8))
+        {
+            status.sprite_zero_hit = 1;
         }
     }
 

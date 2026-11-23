@@ -80,18 +80,41 @@ Cartridge::~Cartridge()
 
 void Cartridge::reset()
 {
+    nPRGBankSelectLo = 0;
 }
 
 bool Cartridge::cpuRead(uint16_t addr, uint8_t& data)
 {
     if (addr >= 0x8000 && addr <= 0xFFFF)
     {
-        // Mapper 0 (NROM): 16KB mirrored or 32KB
-        uint32_t mapped_addr = addr & (nPRGBanks > 1 ? 0x7FFF : 0x3FFF);
-        if (mapped_addr < vPRGMemory.size())
+        if (mapperID == 0)
         {
-            data = vPRGMemory[mapped_addr];
-            return true;
+            // Mapper 0 (NROM): 16KB mirrored or 32KB
+            uint32_t mapped_addr = addr & (nPRGBanks > 1 ? 0x7FFF : 0x3FFF);
+            if (mapped_addr < vPRGMemory.size())
+            {
+                data = vPRGMemory[mapped_addr];
+                return true;
+            }
+        }
+        else if (mapperID == 2)
+        {
+            // Mapper 2 (UNROM): switchable 16KB bank at $8000, fixed last bank at $C000
+            uint32_t mapped_addr = 0;
+            if (addr <= 0xBFFF)
+            {
+                mapped_addr = (nPRGBankSelectLo * 16384) + (addr & 0x3FFF);
+            }
+            else
+            {
+                mapped_addr = ((nPRGBanks - 1) * 16384) + (addr & 0x3FFF);
+            }
+
+            if (mapped_addr < vPRGMemory.size())
+            {
+                data = vPRGMemory[mapped_addr];
+                return true;
+            }
         }
     }
     return false;
@@ -99,7 +122,15 @@ bool Cartridge::cpuRead(uint16_t addr, uint8_t& data)
 
 bool Cartridge::cpuWrite(uint16_t addr, uint8_t data)
 {
-    // NROM has no PRG RAM writes by default
+    if (addr >= 0x8000 && addr <= 0xFFFF)
+    {
+        if (mapperID == 2)
+        {
+            // Mapper 2: selects the lower 16KB PRG ROM bank
+            nPRGBankSelectLo = data & 0x0F;
+            return true;
+        }
+    }
     return false;
 }
 

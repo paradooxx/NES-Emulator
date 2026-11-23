@@ -43,6 +43,7 @@ public:
     void reset();
     void irq(); // interrupt request
     void nmi(); // non maskable interrupt signal
+    bool complete() const { return cycles == 0; }
 
     uint8_t fetch();
 

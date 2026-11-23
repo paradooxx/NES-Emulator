@@ -284,7 +284,7 @@ uint8_t cpu6502::ADC()
 {
     fetch();
     temp = (uint16_t)A + (uint16_t)fetchedData + (uint16_t)getFlag(C);
-    setFlag(C, temp & 255);
+    setFlag(C, temp > 255);
     setFlag(Z, (temp & 0x00ff) == 0);
     setFlag(V, (~((uint16_t)A ^ (uint16_t)fetchedData) & ((uint16_t)A ^ (uint16_t)temp)) & 0x0080);
     setFlag(N, temp & 0x80);
@@ -369,9 +369,9 @@ uint8_t cpu6502::BIT()
 {
     fetch();
     temp = A & fetchedData;
-    setFlag(Z, (temp & 0x0000) == 0);
-    setFlag(V, (fetchedData & N));
-    setFlag(N, (fetchedData & N));
+    setFlag(Z, (temp & 0x00FF) == 0);
+    setFlag(V, (fetchedData & (1 << 6)) != 0);
+    setFlag(N, (fetchedData & (1 << 7)) != 0);
     return 0;
 }
 
@@ -532,7 +532,7 @@ uint8_t cpu6502::DEC()
 uint8_t cpu6502::DEX()
 {
     X--;
-    setFlag(Z, X = 0x00);
+    setFlag(Z, X == 0x00);
     setFlag(N, X & 0x80);
     return 0;
 }
@@ -540,7 +540,7 @@ uint8_t cpu6502::DEX()
 uint8_t cpu6502::DEY()
 {
     Y--;
-    setFlag(Z, Y = 0x00);
+    setFlag(Z, Y == 0x00);
     setFlag(N, Y & 0x80);
     return 0;
 }
@@ -549,7 +549,7 @@ uint8_t cpu6502::EOR()
 {
     fetch();
     A = A ^ fetchedData;
-    setFlag(Z, A = 0x00);
+    setFlag(Z, A == 0x00);
     setFlag(N, A & 0x80);
     return 0;
 }
@@ -589,8 +589,8 @@ uint8_t cpu6502::JMP()
 uint8_t cpu6502::JSR()
 {
 	PC--;
-	write(STACK(PC--), (PC >> 8) & 0x00FF);
-	write(STACK(PC--), PC & 0x00FF);
+	write(STACK(SP--), (PC >> 8) & 0x00FF);
+	write(STACK(SP--), PC & 0x00FF);
 
 	PC = addr_abs;
 	return 0;
@@ -674,16 +674,15 @@ uint8_t cpu6502::PHA()
 
 uint8_t cpu6502::PHP()
 {
+    // Push status with B and U bits set onto stack
     write(STACK(SP--), status | B | U);
-    setFlag(B, 0);
-    setFlag(U, 0);
     return 0;
 }
 
 uint8_t cpu6502::PLA()
 {
     A = read(STACK(++SP));
-    setFlag(Z, A = 0x00);
+    setFlag(Z, A == 0x00);
     setFlag(N, A & 0x80);
     return 0;
 }
@@ -691,7 +690,8 @@ uint8_t cpu6502::PLA()
 uint8_t cpu6502::PLP()
 {
     status = read(STACK(++SP));
-    setFlag(U, 1);
+    status &= ~B;
+    status |= U;
     return 0;
 }
 
@@ -712,7 +712,7 @@ uint8_t cpu6502::ROL()
 uint8_t cpu6502::ROR()
 {
     fetch();
-    temp = (uint16_t)(fetchedData >> 1) | fetchedData >> 1;
+    temp = (uint16_t)(getFlag(C) << 7) | (fetchedData >> 1);
     setFlag(C, fetchedData & 0x01);
 	setFlag(Z, (temp & 0x00ff) == 0x0000);
 	setFlag(N, temp & 0x0080);
@@ -726,8 +726,8 @@ uint8_t cpu6502::ROR()
 uint8_t cpu6502::RTI()
 {
     status = read(STACK(++SP));
-    setFlag(B, ~getFlag(B));
-    setFlag(U, ~getFlag(U));
+    status &= ~B;
+    status |= U;
     PC = (uint16_t)read(STACK(++SP));
     PC |= (uint16_t)read(STACK(++SP)) << 8;
     return 0;
@@ -737,7 +737,7 @@ uint8_t cpu6502::RTS()
 {
     PC = (uint16_t)read(STACK(++SP));
     PC |= (uint16_t)read(STACK(++SP)) << 8;
-    SP++;
+    PC++;
     return 0;
 }
 
@@ -745,10 +745,10 @@ uint8_t cpu6502::SBC()
 {
     fetch();
     uint16_t invertedValue = ((uint16_t)fetchedData) ^ 0x00ff;
-    temp = (uint16_t)A + invertedValue+ (uint16_t)getFlag(C);
-    setFlag(C, temp & 0x00ff);
+    temp = (uint16_t)A + invertedValue + (uint16_t)getFlag(C);
+    setFlag(C, temp > 255);
     setFlag(Z, (temp & 0x00ff) == 0);
-    setFlag(V, ((uint16_t)temp ^ (uint16_t)fetchedData) & ((uint16_t)A ^ temp) & 0x0080);
+    setFlag(V, ((uint16_t)temp ^ (uint16_t)invertedValue) & ((uint16_t)A ^ temp) & 0x0080);
     setFlag(N, temp & 0x0080);
     A = temp & 0x00ff;
     return 1;

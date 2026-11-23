@@ -1,4 +1,5 @@
 #include <iostream>
+#include <fstream>
 #include <memory>
 #include <SDL2/SDL.h>
 #include <graphics/window.h>
@@ -10,7 +11,6 @@
 int main(int argc, char** argv)
 {
     Window window;
-    // Window width and height chosen to fit 2x scaled NES screen plus debug inspector panel
     const int WINDOW_WIDTH = 920;
     const int WINDOW_HEIGHT = 580;
 
@@ -26,14 +26,38 @@ int main(int argc, char** argv)
     Bus bus;
     NESdisplay display(&draw);
 
-    // If a .nes ROM was provided via command line, load it
+    // Look for a ROM path passed as argument, or check the roms/ folder
+    std::string romPath = "";
     if (argc > 1)
     {
-        auto cart = std::make_shared<Cartridge>(argv[1]);
+        romPath = argv[1];
+    }
+    else
+    {
+        const char* potentialRoms[] = {
+            "roms/Contra (USA).nes",
+            "../roms/Contra (USA).nes",
+            "Contra (USA).nes"
+        };
+        for (const char* path : potentialRoms)
+        {
+            std::ifstream file(path);
+            if (file.good())
+            {
+                romPath = path;
+                break;
+            }
+        }
+    }
+
+    if (!romPath.empty())
+    {
+        auto cart = std::make_shared<Cartridge>(romPath);
         if (cart->isValid())
         {
             bus.insertCartridge(cart);
             bus.reset();
+            std::cout << "Successfully loaded ROM: " << romPath << std::endl;
         }
     }
 
@@ -42,13 +66,13 @@ int main(int argc, char** argv)
     uint8_t selectedPalette = 0;
 
     uint32_t frameStartTime = 0;
-    const int targetFrameDelay = 1000 / 60; // 60 FPS target
+    const int targetFrameDelay = 1000 / 60; // 60 FPS
 
     while (window.is_Running())
     {
         frameStartTime = SDL_GetTicks();
 
-        // Handle window and keyboard events
+        // Handle window events and shortcuts
         SDL_Event event;
         while (SDL_PollEvent(&event))
         {
@@ -66,21 +90,21 @@ int main(int argc, char** argv)
                     return 0;
 
                 case SDLK_TAB:
-                    // Toggle between inspector view and centered display
+                    // Toggle between inspector view and full game screen
                     fullViewMode = !fullViewMode;
                     break;
 
-                case SDLK_p:
-                    // Cycle preview palette for pattern table visualizer (0..7)
+                case SDLK_F1:
+                    // Cycle preview palette for pattern table visualizer
                     selectedPalette = (selectedPalette + 1) & 0x07;
                     break;
 
-                case SDLK_SPACE:
+                case SDLK_F2:
                     // Toggle pause
                     isPaused = !isPaused;
                     break;
 
-                case SDLK_f:
+                case SDLK_F3:
                     // Step one full frame while paused
                     if (isPaused)
                     {
@@ -102,7 +126,19 @@ int main(int argc, char** argv)
             }
         }
 
-        // Emulation step: run until PPU finishes a frame
+        // Poll keyboard for NES Controller 1 inputs
+        const Uint8* keyState = SDL_GetKeyboardState(nullptr);
+        bus.controller[0] = 0x00;
+        if (keyState[SDL_SCANCODE_X] || keyState[SDL_SCANCODE_K])       bus.controller[0] |= 0x80; // A (Jump)
+        if (keyState[SDL_SCANCODE_Z] || keyState[SDL_SCANCODE_J])       bus.controller[0] |= 0x40; // B (Shoot)
+        if (keyState[SDL_SCANCODE_RSHIFT] || keyState[SDL_SCANCODE_C])  bus.controller[0] |= 0x20; // Select
+        if (keyState[SDL_SCANCODE_RETURN])                              bus.controller[0] |= 0x10; // Start
+        if (keyState[SDL_SCANCODE_UP] || keyState[SDL_SCANCODE_W])      bus.controller[0] |= 0x08; // Up
+        if (keyState[SDL_SCANCODE_DOWN] || keyState[SDL_SCANCODE_S])    bus.controller[0] |= 0x04; // Down
+        if (keyState[SDL_SCANCODE_LEFT] || keyState[SDL_SCANCODE_A])    bus.controller[0] |= 0x02; // Left
+        if (keyState[SDL_SCANCODE_RIGHT] || keyState[SDL_SCANCODE_D])   bus.controller[0] |= 0x01; // Right
+
+        // Emulation step: run until PPU finishes one frame
         if (!isPaused)
         {
             do {
@@ -111,12 +147,12 @@ int main(int argc, char** argv)
             bus.ppu.frame_complete = false;
         }
 
-        // Clear background with dark arcade tone
+        // Clear background
         window.window_clear(24, 26, 32, 255);
 
         if (fullViewMode)
         {
-            // Centered large view mode
+            // Centered large display
             int screenX = (WINDOW_WIDTH - (256 * 2)) / 2;
             int screenY = 30;
 
@@ -126,13 +162,11 @@ int main(int argc, char** argv)
         }
         else
         {
-            // Full Developer Inspector mode
-            // Left: Main NES Screen (256x240 @ 2x = 512x480)
+            // Inspector mode: Screen + Pattern Tables + Palettes + CPU
             draw.drawText("NES Screen (256x240 @ 2x)", 20, 15, Color::WHITE);
             display.draw_screen(20, 35, bus.ppu, 2);
             display.draw_instructions(20, 530, isPaused, selectedPalette);
 
-            // Right: Pattern Tables, Palettes, and CPU Status
             int rightX = 555;
             display.draw_pattern_tables(rightX, 40, bus.ppu, selectedPalette, 1);
             display.draw_palettes(rightX, 195, bus.ppu, selectedPalette);
@@ -142,7 +176,7 @@ int main(int argc, char** argv)
 
         window.window_display();
 
-        // 60 FPS frame rate cap
+        // Target 60 FPS
         uint32_t frameElapsed = SDL_GetTicks() - frameStartTime;
         if (frameElapsed < targetFrameDelay)
         {

@@ -128,6 +128,6 @@ void NESdisplay::draw_instructions(int x, int y, bool isPaused, uint8_t selected
     Color statusColor = isPaused ? Color::YELLOW : Color::GREEN;
     draw->drawText(statusText.c_str(), x, y, statusColor);
 
-    std::string controls = "Controls: TAB (view) | P (palette) | SPACE (pause) | R (reset)";
-    draw->drawText(controls.c_str(), x + 80, y, Color::WHITE);
+    std::string controls = "D-Pad: Arrows/WASD | A: X | B: Z | Start: Enter | Select: Shift | TAB: View";
+    draw->drawText(controls.c_str(), x + 75, y, Color::WHITE);
 }
