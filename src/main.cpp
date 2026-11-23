@@ -138,6 +138,28 @@ int main(int argc, char** argv)
         if (keyState[SDL_SCANCODE_LEFT] || keyState[SDL_SCANCODE_A])    bus.controller[0] |= 0x02; // Left
         if (keyState[SDL_SCANCODE_RIGHT] || keyState[SDL_SCANCODE_D])   bus.controller[0] |= 0x01; // Right
 
+        // Handle title screen menu navigation with Up and Down arrows
+        // Contra originally only toggles 1P/2P ($22) via the Select button ($4016 bit 5).
+        // If we are on the interactive title menu ($18 == 1 && $FD == 0), route Up/Down to toggle the cursor,
+        // but avoid doing so during the Konami code sequence ($3F == 2 or 3) so 30 lives still works.
+        bool isTitleMenu = (bus.read(0x18, true) == 1 && bus.read(0xFD, true) == 0);
+        if (isTitleMenu)
+        {
+            uint8_t currentOption = bus.read(0x22, true);
+            uint8_t konamiStep = bus.read(0x3F, true);
+            bool downPressed = (keyState[SDL_SCANCODE_DOWN] || keyState[SDL_SCANCODE_S]);
+            bool upPressed = (keyState[SDL_SCANCODE_UP] || keyState[SDL_SCANCODE_W]);
+
+            if (downPressed && currentOption == 0 && konamiStep != 2 && konamiStep != 3)
+            {
+                bus.controller[0] |= 0x20; // Select toggles cursor to 2 PLAYERS
+            }
+            else if (upPressed && currentOption == 1)
+            {
+                bus.controller[0] |= 0x20; // Select toggles cursor to 1 PLAYER
+            }
+        }
+
         // Emulation step: run until PPU finishes one frame
         if (!isPaused)
         {
