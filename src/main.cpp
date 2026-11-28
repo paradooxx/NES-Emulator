@@ -7,6 +7,7 @@
 #include <graphics/nesdisplay.h>
 #include <system/bus.h>
 #include <system/cartridge.h>
+#include <sound/audio.h>
 
 int main(int argc, char** argv)
 {
@@ -25,6 +26,9 @@ int main(int argc, char** argv)
 
     Bus bus;
     NESdisplay display(&draw);
+
+    Audio audio;
+    audio.init(44100, 1024);
 
     // Look for a ROM path passed as argument, or check the roms/ folder
     std::string romPath = "";
@@ -102,6 +106,7 @@ int main(int argc, char** argv)
                 case SDLK_F2:
                     // Toggle pause
                     isPaused = !isPaused;
+                    audio.pause(isPaused);
                     break;
 
                 case SDLK_F3:
@@ -112,12 +117,14 @@ int main(int argc, char** argv)
                             bus.clock();
                         } while (!bus.ppu.frame_complete);
                         bus.ppu.frame_complete = false;
+                        audio.queueSamples(bus.apu.drainSamples());
                     }
                     break;
 
                 case SDLK_r:
                     // Reset emulator
                     bus.reset();
+                    audio.clear();
                     break;
 
                 default:
@@ -167,6 +174,9 @@ int main(int argc, char** argv)
                 bus.clock();
             } while (!bus.ppu.frame_complete);
             bus.ppu.frame_complete = false;
+
+            // Stream audio samples generated this frame to the audio device
+            audio.queueSamples(bus.apu.drainSamples());
         }
 
         // Clear background
@@ -206,6 +216,7 @@ int main(int argc, char** argv)
         }
     }
 
+    audio.cleanup();
     window.window_cleanup();
     return 0;
 }

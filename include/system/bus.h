@@ -6,6 +6,7 @@
 
 #include <system/cpu6502.h>
 #include <system/ppu2C02.h>
+#include <system/apu2A03.h>
 #include <system/cartridge.h>
 
 class Bus
@@ -18,6 +19,7 @@ public:
 public:
     cpu6502 cpu;
     ppu2C02 ppu;
+    apu2A03 apu;
     std::array<uint8_t, 2048> cpuRam;
     std::shared_ptr<Cartridge> cart;
 

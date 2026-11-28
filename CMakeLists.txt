@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Source files
 set(SOURCES
+    src/apu2A03.cpp
+    src/audio.cpp
     src/bus.cpp
     src/cartridge.cpp
     src/color.cpp
@@ -23,6 +25,8 @@ set(HEADERS
     include/graphics/draw.h
     include/graphics/nesdisplay.h
     include/graphics/window.h
+    include/sound/audio.h
+    include/system/apu2A03.h
     include/system/bus.h
     include/system/cartridge.h
     include/system/cpu6502.h

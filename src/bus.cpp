@@ -8,6 +8,7 @@ Bus::Bus()
     }
 
     cpu.ConnectBus(this);
+    apu.connectBus(this);
 }
 
 Bus::~Bus()
@@ -24,6 +25,7 @@ void Bus::reset()
 {
     cpu.reset();
     ppu.reset();
+    apu.reset();
     nSystemClockCounter = 0;
     dma_page = 0x00;
     dma_addr = 0x00;
@@ -55,6 +57,11 @@ void Bus::write(uint16_t address, uint8_t data)
         dma_addr = 0x00;
         dma_transfer = true;
     }
+    else if ((address >= 0x4000 && address <= 0x4013) || address == 0x4015 || address == 0x4017)
+    {
+        // APU sound and status registers
+        apu.cpuWrite(address, data);
+    }
     else if (address == 0x4016)
     {
         // Controller strobe (snapshot current inputs into shift registers)
@@ -81,6 +88,11 @@ uint8_t Bus::read(uint16_t address, bool readOnly)
     {
         // PPU registers mirrored
         return ppu.cpuRead(address & 0x0007, readOnly);
+    }
+    else if (address == 0x4015)
+    {
+        // APU status register
+        return apu.cpuRead(address, readOnly);
     }
     else if (address == 0x4016)
     {
@@ -113,6 +125,9 @@ void Bus::clock()
 
     if (nSystemClockCounter % 3 == 0)
     {
+        // Clock APU once per CPU cycle
+        apu.clock();
+
         // Handle DMA transfer for sprite data
         if (dma_transfer)
         {
@@ -143,11 +158,15 @@ void Bus::clock()
         }
         else
         {
-            // Service pending NMI on instruction boundaries
+            // Service pending interrupts on instruction boundaries (NMI takes priority over IRQ)
             if (ppu.nmi && cpu.complete())
             {
                 ppu.nmi = false;
                 cpu.nmi();
+            }
+            else if (apu.irq() && !(cpu.status & cpu6502::I) && cpu.complete())
+            {
+                cpu.irq();
             }
             else
             {

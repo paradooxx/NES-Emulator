@@ -91,7 +91,7 @@ void cpu6502::reset()
     X = 0;
     Y = 0;
     SP = 0xfd;
-    status = 0x00 | U;
+    status = 0x00 | U | I;
 
     addr_abs = 0x0000;
     addr_rel = 0x0000;
