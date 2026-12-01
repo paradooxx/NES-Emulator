@@ -16,7 +16,7 @@ int main(int argc, char** argv)
     const int WINDOW_WIDTH = 920;
     const int WINDOW_HEIGHT = 580;
 
-    if (!window.window_init("NES Emulator - 2C02 PPU Graphics", WINDOW_WIDTH, WINDOW_HEIGHT))
+    if (!window.window_init("NES Emulator", WINDOW_WIDTH, WINDOW_HEIGHT))
     {
         std::cerr << "Failed to initialize SDL window.\n";
         return -1;
