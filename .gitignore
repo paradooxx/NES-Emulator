@@ -6,4 +6,9 @@ build/
 cmake-build-*/
 
 # CLion
-.idea/
+.idea/
+
+installer/
+roms/
+*.bat
+*.ps1

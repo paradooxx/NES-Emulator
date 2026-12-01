@@ -16,6 +16,7 @@ set(SOURCES
     src/main.cpp
     src/nesdisplay.cpp
     src/ppu2C02.cpp
+    src/romloader.cpp
     src/window.cpp
 )
 
@@ -24,6 +25,7 @@ set(HEADERS
     include/graphics/color.h
     include/graphics/draw.h
     include/graphics/nesdisplay.h
+    include/graphics/romloader.h
     include/graphics/window.h
     include/sound/audio.h
     include/system/apu2A03.h
@@ -54,6 +56,7 @@ if(MSVC)
         ${LIB_DIR}/SDL2main.lib
         ${LIB_DIR}/SDL2.lib
         ${LIB_DIR}/SDL2_ttf.lib
+        comdlg32
     )
 
     set(RUNTIME_DLLS
@@ -71,6 +74,7 @@ else()
         ${LIB_DIR}/libSDL2main.a
         ${LIB_DIR}/libSDL2.dll.a
         ${LIB_DIR}/libSDL2_ttf.dll.a
+        comdlg32
     )
 
     set(RUNTIME_DLLS

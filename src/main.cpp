@@ -5,6 +5,7 @@
 #include <graphics/window.h>
 #include <graphics/draw.h>
 #include <graphics/nesdisplay.h>
+#include <graphics/romloader.h>
 #include <system/bus.h>
 #include <system/cartridge.h>
 #include <sound/audio.h>
@@ -30,39 +31,32 @@ int main(int argc, char** argv)
     Audio audio;
     audio.init(44100, 1024);
 
-    // Look for a ROM path passed as argument, or check the roms/ folder
-    std::string romPath = "";
+    RomLoaderGUI romLoader;
+    bool showRomSelector = false;
+    std::string currentRomPath = "";
+
+    // Load ROM from command-line argument if provided, otherwise open GUI ROM selector
     if (argc > 1)
     {
-        romPath = argv[1];
-    }
-    else
-    {
-        const char* potentialRoms[] = {
-            "roms/Contra (USA).nes",
-            "../roms/Contra (USA).nes",
-            "Contra (USA).nes"
-        };
-        for (const char* path : potentialRoms)
-        {
-            std::ifstream file(path);
-            if (file.good())
-            {
-                romPath = path;
-                break;
-            }
-        }
-    }
-
-    if (!romPath.empty())
-    {
-        auto cart = std::make_shared<Cartridge>(romPath);
+        currentRomPath = argv[1];
+        auto cart = std::make_shared<Cartridge>(currentRomPath);
         if (cart->isValid())
         {
             bus.insertCartridge(cart);
             bus.reset();
-            std::cout << "Successfully loaded ROM: " << romPath << std::endl;
+            std::cout << "Successfully loaded ROM: " << currentRomPath << std::endl;
         }
+        else
+        {
+            std::cerr << "Invalid ROM file: " << currentRomPath << std::endl;
+            showRomSelector = true;
+            romLoader.setErrorMessage("Failed to load ROM: invalid format or unsupported mapper.");
+        }
+    }
+    else
+    {
+        // No argument provided: open the ROM selector screen directly
+        showRomSelector = true;
     }
 
     bool isPaused = false;
@@ -75,8 +69,64 @@ int main(int argc, char** argv)
     while (window.is_Running())
     {
         frameStartTime = SDL_GetTicks();
+        bool hasActiveRom = (bus.cart && bus.cart->isValid());
 
-        // Handle window events and shortcuts
+        // When in ROM selection mode, render GUI screen and process file loading events
+        if (showRomSelector)
+        {
+            SDL_Event event;
+            while (SDL_PollEvent(&event))
+            {
+                if (event.type == SDL_QUIT)
+                {
+                    window.window_cleanup();
+                    return 0;
+                }
+
+                std::string selectedRom;
+                if (romLoader.handleEvent(event, selectedRom, hasActiveRom))
+                {
+                    if (selectedRom.empty())
+                    {
+                        // User cancelled / resumed
+                        showRomSelector = false;
+                    }
+                    else
+                    {
+                        auto cart = std::make_shared<Cartridge>(selectedRom);
+                        if (cart->isValid())
+                        {
+                            bus.insertCartridge(cart);
+                            bus.reset();
+                            audio.clear();
+                            currentRomPath = selectedRom;
+                            showRomSelector = false;
+                            isPaused = false;
+                            romLoader.clearErrorMessage();
+                            std::cout << "Successfully loaded ROM: " << selectedRom << std::endl;
+                        }
+                        else
+                        {
+                            romLoader.setErrorMessage("Failed to load ROM: invalid format or unsupported mapper.");
+                        }
+                    }
+                }
+            }
+
+            // Draw ROM selector screen
+            window.window_clear(20, 24, 32, 255);
+            romLoader.render(draw, WINDOW_WIDTH, WINDOW_HEIGHT, hasActiveRom, currentRomPath);
+            window.window_display();
+
+            uint32_t frameElapsed = SDL_GetTicks() - frameStartTime;
+            if (frameElapsed < targetFrameDelay)
+            {
+                SDL_Delay(targetFrameDelay - frameElapsed);
+            }
+            continue;
+        }
+
+        // Handle window events and shortcuts during gameplay
         SDL_Event event;
         while (SDL_PollEvent(&event))
         {
@@ -85,6 +135,37 @@ int main(int argc, char** argv)
                 window.window_cleanup();
                 return 0;
             }
+            else if (event.type == SDL_DROPFILE)
+            {
+                // Support drag and drop directly onto the running game
+                char* droppedFile = event.drop.file;
+                if (droppedFile)
+                {
+                    auto cart = std::make_shared<Cartridge>(droppedFile);
+                    if (cart->isValid())
+                    {
+                        bus.insertCartridge(cart);
+                        bus.reset();
+                        audio.clear();
+                        currentRomPath = droppedFile;
+                        isPaused = false;
+                        std::cout << "Loaded dropped ROM: " << droppedFile << std::endl;
+                    }
+                    SDL_free(droppedFile);
+                }
+            }
+            else if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT)
+            {
+                int mx = event.button.x;
+                int my = event.button.y;
+                // Click on [Open ROM] button in top right
+                if (mx >= 750 && mx <= 900 && my >= 6 && my <= 32)
+                {
+                    showRomSelector = true;
+                    romLoader.refreshLocalRoms();
+                    audio.clear();
+                }
+            }
             else if (event.type == SDL_KEYDOWN)
             {
                 switch (event.key.keysym.sym)
@@ -92,6 +173,14 @@ int main(int argc, char** argv)
                 case SDLK_ESCAPE:
                     window.window_cleanup();
                     return 0;
+
+                case SDLK_o:
+                case SDLK_F4:
+                    // Open ROM loader GUI screen
+                    showRomSelector = true;
+                    romLoader.refreshLocalRoms();
+                    audio.clear();
+                    break;
 
                 case SDLK_TAB:
                     // Toggle between inspector view and full game screen
@@ -205,6 +294,11 @@ int main(int argc, char** argv)
             display.draw_cpu(rightX, 335, bus.cpu);
             display.draw_ram(rightX, 415, bus, 0x0000, 6, 8);
         }
+
+        // Top-right clickable [ Open ROM (O) ] button
+        draw.drawRect(750, 6, 150, 24, Color(35, 48, 70), true);
+        draw.drawRect(750, 6, 150, 24, Color(75, 105, 155), false);
+        draw.drawText("[ 📂 Open ROM (O) ]", 760, 10, Color(210, 230, 255));
 
         window.window_display();
 
